@@ -21,10 +21,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
-import java.util.Locale
 import kotlin.math.abs
 
 class VoiceKeyboardService : InputMethodService() {
@@ -44,7 +44,6 @@ class VoiceKeyboardService : InputMethodService() {
     private var isListening = false
     private var currentMode = Mode.IDLE
 
-    // تتبع النص الجزئي المكتوب حالياً لتحديثه أو استبداله بسلاسة عند وصول النتيجة النهائية
     private var lastCommittedPartial = ""
     private var shouldRestartContinuous = false
 
@@ -52,7 +51,7 @@ class VoiceKeyboardService : InputMethodService() {
     private var doubleTapCount = 0
     private val resetDoubleTapRunnable = Runnable { doubleTapCount = 0 }
 
-    // اللغات الأربع المستهدفة
+    // الهولندية، العربية، التركية، الإنجليزية
     private val supportedLanguages = arrayListOf("nl-NL", "ar", "tr-TR", "en-US")
     private var currentLanguageIndex = 0
 
@@ -62,7 +61,7 @@ class VoiceKeyboardService : InputMethodService() {
         initSpeechRecognizer()
     }
 
-    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         showFloatingBubble()
     }
@@ -109,9 +108,10 @@ class VoiceKeyboardService : InputMethodService() {
                     isListening = false
                     clearPartialTextIfNeeded()
 
-                    // في حال فشل لغة معينة أو عدم تطابق الصوت، جرّب اللغة التالية في وضع الاستماع المستمر
                     if (currentMode == Mode.CONTINUOUS && shouldRestartContinuous) {
-                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                        ) {
                             currentLanguageIndex = (currentLanguageIndex + 1) % supportedLanguages.size
                         }
                         mainHandler.postDelayed({
@@ -173,10 +173,8 @@ class VoiceKeyboardService : InputMethodService() {
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-
-            // تمرير قائمة اللغات الأربع لدعم الهولندية والعربية والتركية والإنجليزية
             putStringArrayListExtra(
-                RecognizerIntent.EXTRA_ADDITIONAL_LANGUAGES,
+                "android.speech.extra.ADDITIONAL_LANGUAGES",
                 ArrayList(supportedLanguages)
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -214,7 +212,6 @@ class VoiceKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return
         if (newPartial == lastCommittedPartial) return
 
-        // حذف النص الجزئي السابق إذا تم إرساله عبر setComposingText أو commitText
         if (lastCommittedPartial.isNotEmpty()) {
             ic.deleteSurroundingText(lastCommittedPartial.length, 0)
         }
@@ -265,7 +262,7 @@ class VoiceKeyboardService : InputMethodService() {
 
         bubbleBackground = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#2196F3")) // أزرق في وضع الخمول
+            setColor(Color.parseColor("#2196F3"))
         }
 
         val container = FrameLayout(this).apply {
@@ -358,7 +355,6 @@ class VoiceKeyboardService : InputMethodService() {
                     mainHandler.removeCallbacks(longPressRunnable)
 
                     if (isLongPressTriggered) {
-                        // رفع الإصبع في وضع الضغط المطول: إيقاف فوري وإدراج النتيجة
                         shouldRestartContinuous = false
                         stopListeningSession(restartContinuous = false)
                         currentMode = Mode.IDLE
@@ -403,13 +399,11 @@ class VoiceKeyboardService : InputMethodService() {
     private fun handleSingleTap() {
         vibrateShort()
         if (currentMode == Mode.CONTINUOUS) {
-            // نقرة ثانية لإيقاف الاستماع المستمر
             shouldRestartContinuous = false
             stopListeningSession(restartContinuous = false)
             currentMode = Mode.IDLE
             updateBubbleAppearance()
         } else {
-            // نقرة واحدة لتفعيل الاستماع المستمر
             currentMode = Mode.CONTINUOUS
             shouldRestartContinuous = true
             updateBubbleAppearance()
@@ -431,9 +425,9 @@ class VoiceKeyboardService : InputMethodService() {
 
     private fun updateBubbleAppearance() {
         val colorHex = when (currentMode) {
-            Mode.HOLD_TO_TALK -> "#F44336" // أحمر أثناء الضغط المطول
-            Mode.CONTINUOUS -> "#FF9800"  // برتقالي أثناء الاستماع المستمر
-            Mode.IDLE -> "#2196F3"        // أزرق في وضع الخمول
+            Mode.HOLD_TO_TALK -> "#F44336"
+            Mode.CONTINUOUS -> "#FF9800"
+            Mode.IDLE -> "#2196F3"
         }
         bubbleBackground?.setColor(Color.parseColor(colorHex))
     }
@@ -463,44 +457,5 @@ class VoiceKeyboardService : InputMethodService() {
 
     private fun dpToPx(dp: Int): Int {
         return (dp * resources.displayMetrics.density).toInt()
-    }
-}
-ntinuous
-        lastPartialText = ""
-        updateButtonColor(colorHex)
-        startRecognitionIntent()
-    }
-
-    private fun startRecognitionIntent() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "nl-NL")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
-                    arrayListOf("nl-NL", "ar-SA", "tr-TR", "en-US")
-                )
-            }
-        }
-        speechRecognizer?.startListening(intent)
-    }
-
-    private fun stopListening() {
-        isListening = false
-        isContinuousMode = false
-        speechRecognizer?.stopListening()
-        if (lastPartialText.isNotEmpty()) {
-            currentInputConnection?.commitText("$lastPartialText ", 1)
-            lastPartialText = ""
-        }
-        updateButtonColor("#2196F3")
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        removeFloatingButton()
-        speechRecognizer?.destroy()
     }
 }
